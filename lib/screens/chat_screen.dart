@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/chat_model.dart';
 import '../utils/constants.dart';
+import '../providers/auth_provider.dart';
+import '../providers/message_provider.dart';
+import '../providers/chat_provider.dart';
+import '../widgets/chat/message_bubble.dart';
+import '../widgets/chat/message_input.dart';
 
 class ChatScreen extends StatefulWidget {
   final ChatModel chat;
@@ -12,7 +18,18 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
-  final TextEditingController _messageController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    // Initialize message stream for this chat
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<MessageProvider>().initializeChat(widget.chat.id);
+      // Mark messages as read when opening the chat
+      context.read<ChatProvider>().markAsRead(widget.chat.id);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,10 +41,17 @@ class _ChatScreenState extends State<ChatScreen> {
             CircleAvatar(
               radius: 18,
               backgroundColor: Colors.white,
-              child: Text(
-                widget.chat.name[0].toUpperCase(),
-                style: const TextStyle(color: AppColors.primary),
-              ),
+              child: Builder(builder: (context) {
+                final currentUserId = context.read<AuthProvider>().user?.uid ?? '';
+                final displayName = widget.chat.isGroup
+                    ? (widget.chat.groupName ?? 'Group')
+                    : widget.chat.getOtherParticipantName(currentUserId);
+                final letter = displayName.isNotEmpty ? displayName[0].toUpperCase() : '?';
+                return Text(
+                  letter,
+                  style: const TextStyle(color: AppColors.primary),
+                );
+              }),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -35,7 +59,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    widget.chat.name,
+                    (() {
+                      final currentUserId = context.read<AuthProvider>().user?.uid ?? '';
+                      return widget.chat.isGroup
+                          ? (widget.chat.groupName ?? 'Group')
+                          : widget.chat.getOtherParticipantName(currentUserId);
+                    })(),
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                   ),
                   Text(
@@ -69,74 +98,82 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       body: Column(
         children: [
-          // Messages area (placeholder)
+          // Messages area
           Expanded(
             child: Container(
               color: AppColors.background.withOpacity(0.3),
-              // TODO: Add chat background image asset later
-              child: Center(
-                child: Text(
-                  '💬 Messages will appear here\n\n(Coming in Week 2!)',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: Colors.grey[600],
-                  ),
-                ),
+              child: Consumer2<MessageProvider, AuthProvider>(
+                builder: (context, msgProv, auth, _) {
+                  final messages = msgProv.messages;
+                  final currentUserId = auth.user?.uid ?? '';
+
+                  if (msgProv.isLoading) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (messages.isEmpty) {
+                    return Center(
+                      child: Text(
+                        'Start the conversation',
+                        style: TextStyle(color: Colors.grey[600]),
+                      ),
+                    );
+                  }
+
+                  return ListView.builder(
+                    controller: _scrollController,
+                    reverse: true,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) {
+                      final message = messages[index];
+                      return Align(
+                        alignment: message.isFromCurrentUser(currentUserId)
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        child: MessageBubble(
+                          message: message,
+                          isFromCurrentUser:
+                              message.isFromCurrentUser(currentUserId),
+                        ),
+                      );
+                    },
+                  );
+                },
               ),
             ),
           ),
 
           // Message input area
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              border: Border(top: BorderSide(color: Colors.grey[300]!)),
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.emoji_emotions_outlined),
-                  onPressed: () {}, // TODO: Implement emoji picker
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _messageController,
-                    decoration: InputDecoration(
-                      hintText: 'Type a message...',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(25),
-                        borderSide: BorderSide.none,
-                      ),
-                      filled: true,
-                      fillColor: Colors.grey[100],
-                      contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.attach_file),
-                  onPressed: () {}, // TODO: Implement file attachment
-                ),
-                IconButton(
-                  icon: const Icon(Icons.camera_alt),
-                  onPressed: () {}, // TODO: Implement camera
-                ),
-                IconButton(
-                  icon: const Icon(Icons.send, color: AppColors.secondary),
-                  onPressed: () {
-                    if (_messageController.text.isNotEmpty) {
-                      // TODO: Implement send message
-                      // ignore: avoid_print
-                      print('Sending: ${_messageController.text}');
-                      _messageController.clear();
-                    }
-                  },
-                ),
-              ],
-            ),
+          Consumer<MessageProvider>(
+            builder: (context, msgProv, _) {
+              return MessageInput(
+                onSendText: (text) async {
+                  await msgProv.sendTextMessage(text);
+                  // Optionally scroll to bottom
+                  _scrollController.animateTo(
+                    0,
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                  );
+                },
+                onSendFile: (file) async {
+                  await msgProv.sendFileMessage(file);
+                },
+                onSendImage: (image) async {
+                  await msgProv.sendImageMessage(image);
+                },
+                onStartTyping: () {
+                  context
+                      .read<ChatProvider>()
+                      .updateTypingStatus(widget.chat.id, true);
+                },
+                onStopTyping: () {
+                  context
+                      .read<ChatProvider>()
+                      .updateTypingStatus(widget.chat.id, false);
+                },
+              );
+            },
           ),
         ],
       ),
@@ -145,7 +182,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
-    _messageController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 }

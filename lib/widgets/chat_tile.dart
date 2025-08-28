@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/chat_model.dart';
 import '../utils/constants.dart';
+import '../providers/auth_provider.dart';
 
 class ChatTile extends StatelessWidget {
   final ChatModel chat;
@@ -14,22 +16,29 @@ class ChatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final currentUserId = auth.user?.uid ?? '';
+    final displayName = chat.isGroup
+        ? (chat.groupName ?? 'Group')
+        : chat.getOtherParticipantName(currentUserId);
+    final avatarLetter = displayName.isNotEmpty ? displayName[0].toUpperCase() : '?';
+    final imageUrl = chat.groupImageUrl;
+    final time = chat.lastMessageTime ?? chat.createdAt;
+    final unread = chat.getUnreadCount(currentUserId);
     return ListTile(
       leading: CircleAvatar(
         radius: 25,
         backgroundColor: AppColors.primary,
-        backgroundImage: chat.groupImage != null
-            ? NetworkImage(chat.groupImage!)
-            : null,
-        child: chat.groupImage == null
+        backgroundImage: imageUrl != null ? NetworkImage(imageUrl) : null,
+        child: imageUrl == null
             ? Text(
-                chat.name[0].toUpperCase(),
+                avatarLetter,
                 style: const TextStyle(color: Colors.white, fontSize: 18),
               )
             : null,
       ),
       title: Text(
-        chat.name,
+        displayName,
         style: const TextStyle(
           fontWeight: FontWeight.w600,
           fontSize: 16,
@@ -41,7 +50,7 @@ class ChatTile extends StatelessWidget {
           if (chat.isGroup) const SizedBox(width: 4),
           Expanded(
             child: Text(
-              chat.lastMessage,
+              chat.lastMessage ?? '',
               overflow: TextOverflow.ellipsis,
               style: AppStyles.subtitleStyle,
             ),
@@ -53,13 +62,13 @@ class ChatTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Text(
-            _formatTime(chat.timestamp),
+            _formatTime(time),
             style: TextStyle(
               fontSize: 12,
-              color: chat.unreadCount > 0 ? AppColors.secondary : Colors.grey,
+              color: unread > 0 ? AppColors.secondary : Colors.grey,
             ),
           ),
-          if (chat.unreadCount > 0) ...[
+          if (unread > 0) ...[
             const SizedBox(height: 4),
             Container(
               padding: const EdgeInsets.all(6),
@@ -68,7 +77,7 @@ class ChatTile extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: Text(
-                chat.unreadCount.toString(),
+                unread.toString(),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 12,

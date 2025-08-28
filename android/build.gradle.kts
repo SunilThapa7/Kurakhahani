@@ -20,6 +20,17 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Removed global subproject Java/Kotlin overrides to avoid finalized property errors
+
+// Targeted fix for plugin mismatch: ensure emoji_picker_flutter compiles Kotlin to 1.8
+subprojects {
+    if (project.name == "emoji_picker_flutter") {
+        tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+            kotlinOptions { jvmTarget = "1.8" }
+        }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
