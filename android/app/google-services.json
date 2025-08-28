@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "796693441522",
+    "project_id": "kurakhahani",
+    "storage_bucket": "kurakhahani.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:796693441522:android:7672beb7ec8d1416c5d96b",
+        "android_client_info": {
+          "package_name": "com.example.kurakahani"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "796693441522-i0fpvfhk3r1kbvk4fdsqmj3as85lrcic.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDAKx8dOfUhCy8oNIan60MllFAxilYtIeg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "796693441522-i0fpvfhk3r1kbvk4fdsqmj3as85lrcic.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
